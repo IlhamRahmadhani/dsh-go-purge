@@ -146,12 +146,15 @@ DSHAPP url dsh web: http://127.0.0.1:51234/?token=launch-tok
       expect(script, contains(r'$HOME/.dsh-app-remote'));
     });
 
-    test('remote scripts stay free of backslashes', () {
-      // A Windows OpenSSH server (Git Bash) collapses a `\\` pair in the
-      // command line into one backslash before bash sees it, which turns a
-      // lone `\` into an escaped quote and breaks the whole command
-      // (`syntax error near unexpected token 'do'`). Keep every generated
-      // script — and so the login-shell command built from it — backslash-free.
+    test('generated scripts stay free of backslashes', () {
+      // The account shell of a Windows OpenSSH server (Git Bash) collapses a
+      // `\\` pair in the command line into one backslash before bash parses
+      // it. Escaping keeps backslashes out of the quoted spans, so a script
+      // that itself holds one produces such a pair and a lone `\\` then
+      // escapes the quote meant to reopen the span — the remote start died
+      // with `syntax error near unexpected token 'do'`. Keep the generated
+      // scripts backslash-free (printf formats become printf+echo, the dsh
+      // search list is a single line).
       final bootstrap = RemoteDshBootstrap(LocalProcessShell());
       for (final script in [
         bootstrap.probeScript(),
@@ -160,8 +163,7 @@ DSHAPP url dsh web: http://127.0.0.1:51234/?token=launch-tok
         bootstrap.stopScript(),
       ]) {
         expect(script, isNot(contains('\\')), reason: 'script has a backslash:\n$script');
-        expect(loginShell(script), isNot(contains('\\')), reason: 'command has a backslash');
-        expect(loginShell(script), isNot(contains('\\\\')), reason: 'command has a backslash pair');
+        expect(loginShell(script), isNot(contains(r'\\')), reason: 'command has a backslash pair');
       }
     });
   });

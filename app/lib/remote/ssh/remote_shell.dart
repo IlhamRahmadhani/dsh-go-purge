@@ -35,18 +35,19 @@ String shQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
 
 /// `sh -lc '<script>'`: works under bash, zsh, fish and busybox accounts alike.
 ///
-/// Only quotes are escaped. Backslashes stay inside the single quotes, which
-/// POSIX sh keeps literal and fish keeps literal unless followed by `\` or `'`;
-/// that is why every script built by [RemoteDshBootstrap] and the bootstrap
-/// wrapper below is written without backslashes at all (no `printf '…\n'`
-/// formats, no `\` line continuations).
+/// Both quotes and backslashes are kept outside the quoted spans: fish reads
+/// `\\` and `\'` inside single quotes as escapes, so a script that nests its
+/// own quoting (the bootstrap trap does) would otherwise be misparsed there.
 ///
-/// The escaping must not break backslashes out of the quoted span either: the
-/// account shell of a Windows OpenSSH server (Git Bash) collapses a `\\` pair
-/// in the command line into a single backslash before bash sees it, and a lone
-/// `\` then escapes the quote that was meant to reopen the span — the probe
-/// script dies with `syntax error near unexpected token 'do'` (#Windows).
-String loginShell(String script) => 'sh -lc ${shQuote(script)}';
+/// A Windows OpenSSH server (Git Bash) collapses a `\\` pair in the command
+/// line into a single backslash before bash sees it, which would turn a lone
+/// `\` into an escaped quote. Every script built by [RemoteDshBootstrap] is
+/// therefore written without backslashes, and the command built from it holds
+/// no backslash pair.
+String loginShell(String script) {
+  final escaped = script.replaceAllMapped(RegExp(r"['\\]"), (match) => "'\\${match[0]}'");
+  return "sh -lc '$escaped'";
+}
 
 /// Runs scripts with the local `/bin/sh` (tests, and a "remote" that is this
 /// machine).
