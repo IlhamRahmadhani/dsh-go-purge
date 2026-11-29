@@ -37,13 +37,20 @@ jobs:
           channel: stable
           cache: true
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
-          yes | sdkmanager --licenses >/dev/null
+          SDK="$ANDROID_HOME"
+          echo "SDK contents:"; ls "$SDK/cmdline-tools"
+          SDKM="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          echo "using $SDKM"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/$( ls -d "$SDK"/build-tools/* | sort -V | tail -1 | xargs basename )" >> "$GITHUB_PATH"
 
       - name: Toolchain check
         run: |
@@ -73,7 +80,7 @@ jobs:
       - name: List outputs
         if: always()
         run: |
-          find app/build/app/outputs -name '*.apk' -exec ls -lh {} \;
+          find app/build/app/outputs -name '*.apk' -exec ls -lh {} \; || true
 
       - uses: actions/upload-artifact@v4
         with:
