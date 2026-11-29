@@ -282,11 +282,15 @@ class DartSshTransport implements SshTransport, RemoteBootstrapShell {
     final out = _BootstrapOutput(marker, 'stdout');
     final err = _BootstrapOutput(marker, 'stderr');
     // Each stream's frame follows all of that stream's script output,
-    // including the log tail after an exited/timeout result.
+    // including the log tail after an exited/timeout result. No backslash
+    // escapes: the script has to survive the account shell of a Windows
+    // OpenSSH server, which collapses `\\` in the command line (see
+    // loginShell).
     final trap =
-        r'_dsh_status=$?; trap - 0; '
-        'printf ${shQuote('\n$marker stdout %s\n')} "\$_dsh_status"; '
-        'printf ${shQuote('\n$marker stderr %s\n')} "\$_dsh_status" >&2; '
+        r'_dsh_status=$?; trap - 0; echo; '
+        'printf ${shQuote('$marker stdout %s')} "\$_dsh_status"; echo; '
+        'echo >&2; '
+        'printf ${shQuote('$marker stderr %s')} "\$_dsh_status" >&2; echo >&2; '
         r'exit "$_dsh_status"';
     // Keep any login-profile EXIT handler outside this script's trap.
     final command = loginShell('(\ntrap ${shQuote(trap)} 0\n$script\n)');

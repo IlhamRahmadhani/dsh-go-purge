@@ -159,7 +159,7 @@ _st() {
     set -- $S
     [ "$#" -ge 20 ] || return 1
     shift 19
-    printf '%s\n' "$1"
+    echo "$1"
   else
     ps -p "$1" -o lstart= 2>/dev/null
   fi
@@ -184,14 +184,14 @@ ours() {
 
   String probeScript() {
     return '${_prelude()}'
-        'printf \'$_tag home %s\\n\' "\$HOME"\n'
+        'printf \'$_tag home %s\' "\$HOME"; echo\n'
         'if [ -f "\$D/web.pid" ]; then\n'
         '  P=\$(cat "\$D/web.pid" 2>/dev/null)\n'
         '  if [ -n "\$P" ] && ours "\$P"; then\n'
-        '    printf \'$_tag alive %s\\n\' "\$P"\n'
-        '    if [ "\$(cat "\$D/web.cmd" 2>/dev/null)" = ${shQuote(launchCommand)} ]; then printf \'$_tag samecmd\\n\'; fi\n'
+        '    printf \'$_tag alive %s\' "\$P"; echo\n'
+        '    if [ "\$(cat "\$D/web.cmd" 2>/dev/null)" = ${shQuote(launchCommand)} ]; then echo \'$_tag samecmd\'; fi\n'
         '    L=\$(grep -E \'https?://[^ ]*[?&]token=\' "\$D/web.log" 2>/dev/null | tail -n 1)\n'
-        '    printf \'$_tag url %s\\n\' "\$L"\n'
+        '    printf \'$_tag url %s\' "\$L"; echo\n'
         '  else\n'
         '    rm -f "\$D/web.pid"\n'
         '  fi\n'
@@ -218,35 +218,33 @@ ours() {
   static const _dshSearch = r'''
 if ! command -v dsh >/dev/null 2>&1; then
   F=""
-  for c in "$HOME/.local/bin" "$HOME/.npm-global/bin" "$HOME/.npm/bin" "$HOME/.volta/bin" "$HOME/.bun/bin" \
-           "$HOME/.local/share/pnpm" "$HOME/Library/pnpm" /usr/local/bin /opt/homebrew/bin \
-           "$HOME"/.nvm/versions/node/*/bin "$HOME"/.local/share/fnm/node-versions/*/installation/bin; do
+  for c in "$HOME/.local/bin" "$HOME/.npm-global/bin" "$HOME/.npm/bin" "$HOME/.volta/bin" "$HOME/.bun/bin" "$HOME/.local/share/pnpm" "$HOME/Library/pnpm" /usr/local/bin /opt/homebrew/bin "$HOME"/.nvm/versions/node/*/bin "$HOME"/.local/share/fnm/node-versions/*/installation/bin; do
     if [ -x "$c/dsh" ]; then F="$c"; fi
   done
   if [ -n "$F" ]; then PATH="$F:$PATH"; export PATH; fi
 fi
-if ! command -v dsh >/dev/null 2>&1; then printf 'DSHAPP nodsh\n'; exit 127; fi
-printf 'DSHAPP dsh %s\n' "$(command -v dsh)"
+if ! command -v dsh >/dev/null 2>&1; then echo 'DSHAPP nodsh'; exit 127; fi
+printf 'DSHAPP dsh %s' "$(command -v dsh)"; echo
 ''';
 
   String startScript({bool forceRestart = false}) {
     final seconds = startTimeout.inSeconds.clamp(5, 600);
     final cwd = workingDirectory?.trim();
     final b = StringBuffer(_prelude())
-      ..writeln('printf \'$_tag home %s\\n\' "\$HOME"')
-      ..writeln('mkdir -p "\$D" || { printf \'$_tag nodir\\n\'; exit 70; }')
+      ..writeln('printf \'$_tag home %s\' "\$HOME"; echo')
+      ..writeln('mkdir -p "\$D" || { echo \'$_tag nodir\'; exit 70; }')
       ..writeln('chmod 700 "\$D" 2>/dev/null');
     if (forceRestart) {
       b.write(_stopOld());
     } else {
       b.writeln(r'''if [ -f "$D/web.pid" ]; then
   P=$(cat "$D/web.pid" 2>/dev/null)
-  if [ -n "$P" ] && ours "$P"; then printf 'DSHAPP shared\n'; exit 73; fi
+  if [ -n "$P" ] && ours "$P"; then echo 'DSHAPP shared'; exit 73; fi
 fi''');
     }
     if (_defaultCommand) b.write(_dshSearch);
     if (cwd != null && cwd.isNotEmpty) {
-      b.writeln('cd ${remotePathExpr(cwd)} 2>/dev/null || printf \'$_tag nocwd\\n\'');
+      b.writeln('cd ${remotePathExpr(cwd)} 2>/dev/null || echo \'$_tag nocwd\'');
     }
     b
       ..writeln('printf \'%s\' ${shQuote(launchCommand)} > "\$D/web.cmd"')
@@ -256,20 +254,20 @@ fi''');
       ..writeln('\$N $launchCommand --host 127.0.0.1 --port 0 --no-open </dev/null >>"\$D/web.log" 2>&1 &')
       ..writeln('P=\$!')
       ..writeln('_st "\$P" > "\$D/web.st"')
-      ..writeln('printf \'%s\\n\' "\$P" > "\$D/web.pid"')
-      ..writeln('printf \'$_tag started %s\\n\' "\$P"')
+      ..writeln('echo "\$P" > "\$D/web.pid"')
+      ..writeln('printf \'$_tag started %s\' "\$P"; echo')
       ..writeln('i=0')
       ..writeln('while [ \$i -lt $seconds ]; do')
       ..writeln('  L=\$(grep -E \'https?://[^ ]*[?&]token=\' "\$D/web.log" 2>/dev/null | tail -n 1)')
-      ..writeln('  if [ -n "\$L" ]; then printf \'$_tag url %s\\n\' "\$L"; exit 0; fi')
+      ..writeln('  if [ -n "\$L" ]; then printf \'$_tag url %s\' "\$L"; echo; exit 0; fi')
       ..writeln('  if ! kill -0 "\$P" 2>/dev/null; then')
       ..writeln(
-        '    printf \'$_tag exited\\n\'; tail -n 20 "\$D/web.log" 2>/dev/null | sed \'s/^/$_tag log /\'; exit 1',
+        '    echo \'$_tag exited\'; tail -n 20 "\$D/web.log" 2>/dev/null | sed \'s/^/$_tag log /\'; exit 1',
       )
       ..writeln('  fi')
       ..writeln('  sleep 1; i=\$((i+1))')
       ..writeln('done')
-      ..writeln('printf \'$_tag timeout\\n\'; tail -n 20 "\$D/web.log" 2>/dev/null | sed \'s/^/$_tag log /\'; exit 1');
+      ..writeln('echo \'$_tag timeout\'; tail -n 20 "\$D/web.log" 2>/dev/null | sed \'s/^/$_tag log /\'; exit 1');
     return b.toString();
   }
 

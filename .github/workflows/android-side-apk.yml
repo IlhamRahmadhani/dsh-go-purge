@@ -21,7 +21,30 @@ env:
   ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: Remote shell quoting tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y fish zsh
+          cd app
+          flutter pub get --enforce-lockfile
+          flutter analyze lib/remote/ssh test/remote/remote_bootstrap_test.dart test/remote/ssh_start_completion_test.dart
+          flutter test test/remote/remote_bootstrap_test.dart test/remote/ssh_start_completion_test.dart
+
   build:
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:

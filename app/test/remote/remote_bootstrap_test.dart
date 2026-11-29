@@ -145,6 +145,25 @@ DSHAPP url dsh web: http://127.0.0.1:51234/?token=launch-tok
       expect(script, contains('nohup'));
       expect(script, contains(r'$HOME/.dsh-app-remote'));
     });
+
+    test('remote scripts stay free of backslashes', () {
+      // A Windows OpenSSH server (Git Bash) collapses a `\\` pair in the
+      // command line into one backslash before bash sees it, which turns a
+      // lone `\` into an escaped quote and breaks the whole command
+      // (`syntax error near unexpected token 'do'`). Keep every generated
+      // script — and so the login-shell command built from it — backslash-free.
+      final bootstrap = RemoteDshBootstrap(LocalProcessShell());
+      for (final script in [
+        bootstrap.probeScript(),
+        bootstrap.startScript(),
+        bootstrap.startScript(forceRestart: true),
+        bootstrap.stopScript(),
+      ]) {
+        expect(script, isNot(contains('\\')), reason: 'script has a backslash:\n$script');
+        expect(loginShell(script), isNot(contains('\\')), reason: 'command has a backslash');
+        expect(loginShell(script), isNot(contains('\\\\')), reason: 'command has a backslash pair');
+      }
+    });
   });
 
   group('scripts against /bin/sh', () {

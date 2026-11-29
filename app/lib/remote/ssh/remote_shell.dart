@@ -34,13 +34,19 @@ String redactRemoteTokens(String text) => text.replaceAll(RegExp(r'token=[^\s&#]
 String shQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
 
 /// `sh -lc '<script>'`: works under bash, zsh, fish and busybox accounts alike.
-String loginShell(String script) {
-  // Unlike POSIX sh, fish interprets \\ and \' inside single quotes. Keep
-  // both backslashes and quotes outside quoted spans so the account shell
-  // passes the same script to sh, including its nested trap quoting.
-  final escaped = script.replaceAllMapped(RegExp(r"['\\]"), (match) => "'\\${match[0]}'");
-  return "sh -lc '$escaped'";
-}
+///
+/// Only quotes are escaped. Backslashes stay inside the single quotes, which
+/// POSIX sh keeps literal and fish keeps literal unless followed by `\` or `'`;
+/// that is why every script built by [RemoteDshBootstrap] and the bootstrap
+/// wrapper below is written without backslashes at all (no `printf '…\n'`
+/// formats, no `\` line continuations).
+///
+/// The escaping must not break backslashes out of the quoted span either: the
+/// account shell of a Windows OpenSSH server (Git Bash) collapses a `\\` pair
+/// in the command line into a single backslash before bash sees it, and a lone
+/// `\` then escapes the quote that was meant to reopen the span — the probe
+/// script dies with `syntax error near unexpected token 'do'` (#Windows).
+String loginShell(String script) => 'sh -lc ${shQuote(script)}';
 
 /// Runs scripts with the local `/bin/sh` (tests, and a "remote" that is this
 /// machine).
