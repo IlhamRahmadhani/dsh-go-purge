@@ -136,7 +136,6 @@ DSHAPP url dsh web: http://127.0.0.1:51234/?token=launch-tok
 
     test('shQuote survives quotes', () {
       expect(shQuote("a'b"), "'a'\\''b'");
-      expect(loginShell('echo hi'), "sh -lc 'echo hi'");
     });
 
     test('start script always binds loopback with an OS-picked port', () {
@@ -147,14 +146,11 @@ DSHAPP url dsh web: http://127.0.0.1:51234/?token=launch-tok
     });
 
     test('generated scripts stay free of backslashes', () {
-      // The account shell of a Windows OpenSSH server (Git Bash) collapses a
-      // `\\` pair in the command line into one backslash before bash parses
-      // it. Escaping keeps backslashes out of the quoted spans, so a script
-      // that itself holds one produces such a pair and a lone `\\` then
-      // escapes the quote meant to reopen the span — the remote start died
-      // with `syntax error near unexpected token 'do'`. Keep the generated
-      // scripts backslash-free (printf formats become printf+echo, the dsh
-      // search list is a single line).
+      // The transport sends the script on stdin so no account shell has to
+      // re-parse it, but keeping the generated scripts free of backslash
+      // escapes also keeps them readable as plain shell and avoids a macOS
+      // `printf %b`-style surprise. `printf '\n'` formats are printf+echo and
+      // the dsh search list is a single line for the same reason.
       final bootstrap = RemoteDshBootstrap(LocalProcessShell());
       for (final script in [
         bootstrap.probeScript(),
@@ -163,7 +159,6 @@ DSHAPP url dsh web: http://127.0.0.1:51234/?token=launch-tok
         bootstrap.stopScript(),
       ]) {
         expect(script, isNot(contains('\\')), reason: 'script has a backslash:\n$script');
-        expect(loginShell(script), isNot(contains(r'\\')), reason: 'command has a backslash pair');
       }
     });
   });

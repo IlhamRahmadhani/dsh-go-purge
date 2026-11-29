@@ -96,10 +96,23 @@ class _Execution {
   final channel = _Session();
   final pending = Completer<SSHSession>();
 
+  /// Bytes the transport wrote into the session's stdin: the script itself.
+  Uint8List get input {
+    final bytes = BytesBuilder(copy: false);
+    for (final message in channel.sent.whereType<SSH_Message_Channel_Data>()) {
+      bytes.add(message.data);
+    }
+    return bytes.takeBytes();
+  }
+
+  String get inputText => utf8.decode(input, allowMalformed: true);
+
   // The original implementation has no frame. Keeping a synthetic marker in
   // that case lets the same test reach its old runWithResult wait, not a
   // missing-method or parsing failure.
-  String get marker => RegExp(r'DSHAPP_DONE_[0-9a-f]{32}').firstMatch(command)?.group(0) ?? 'DSHAPP_DONE_BASELINE';
+  String get marker =>
+      RegExp(r'DSHAPP_DONE_[0-9a-f]{32}').firstMatch('$command\n$inputText')?.group(0) ??
+      'DSHAPP_DONE_BASELINE';
 
   String frame({bool stderr = false, int status = 0}) => '\n$marker ${stderr ? 'stderr' : 'stdout'} $status\n';
 
@@ -178,6 +191,16 @@ class _Harness {
     }
     await client.close();
   }
+}
+
+Future<ProcessResult> _runWithInput(String executable, List<String> arguments, List<int> input) async {
+  final process = await Process.start(executable, arguments);
+  process.stdin.add(input);
+  await process.stdin.close();
+  final stdout = process.stdout.transform(utf8.decoder).join();
+  final stderr = process.stderr.transform(utf8.decoder).join();
+  final code = await process.exitCode;
+  return ProcessResult(process.pid, code, await stdout, await stderr);
 }
 
 Future<void> _using(WidgetTester tester, Future<void> Function(_Harness) body, {bool holdExecute = false}) async {
@@ -413,12 +436,10 @@ void main() {
             startTimeout: const Duration(seconds: 5),
           );
           final result = _Outcome(bootstrap.start());
-          // Let POSIX sh itself remove the outer login-shell quoting. Running
-          // the resulting script directly avoids reading this machine's profile.
-          final unquoted = await Process.run('/bin/sh', ['-c', 'set -- ${h.execution.command}; printf %s "\$3"']);
-          expect(unquoted.exitCode, 0);
+          // The transport sends the script on stdin, so run it directly and
+          // avoid reading this machine's login profile.
           final outerTrap = shQuote(r'_outer_status=$?; printf "OUTER_EXIT %s\n" "$_outer_status"');
-          final ran = await Process.run('/bin/sh', ['-c', 'trap $outerTrap 0\n${unquoted.stdout}']);
+          final ran = await Process.run('/bin/sh', ['-c', 'trap $outerTrap 0\n${h.execution.inputText}']);
           expect(ran.exitCode, exitCode);
           expect(ran.stdout, contains(h.execution.frame(status: exitCode)));
           expect(ran.stdout, endsWith('OUTER_EXIT $exitCode\n'));
@@ -465,13 +486,13 @@ void main() {
               startTimeout: const Duration(seconds: 5),
             );
             final result = _Outcome(bootstrap.start());
-            // SSH passes the complete command to the account's shell first.
-            // Do not remove its outer quoting before executing it here.
-            final ran = await Process.run(shell.value, [
-              if (shell.key == 'fish') '--no-config',
-              '-c',
-              h.execution.command,
-            ]);
+            // SSH passes the command to the account's shell first; the script
+            // itself arrives on stdin and is never re-parsed by that shell.
+            final ran = await _runWithInput(
+              shell.value,
+              [if (shell.key == 'fish') '--no-config', '-c', h.execution.command],
+              h.execution.input,
+            );
             expect(ran.exitCode, exitCode, reason: '${ran.stderr}');
             expect(ran.stdout, endsWith(h.execution.frame(status: exitCode)));
             expect(ran.stderr, endsWith(h.execution.frame(stderr: true, status: exitCode)));

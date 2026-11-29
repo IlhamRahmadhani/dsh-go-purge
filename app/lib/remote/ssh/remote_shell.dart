@@ -16,8 +16,8 @@ class RemoteExecResult {
 /// Something that can run a POSIX `sh` script on the remote: the SSH
 /// session in production, a local `sh` in tests.
 abstract class RemoteShell {
-  /// Runs [script] with `sh -lc` (login shell, so `~/.profile` PATH tweaks
-  /// apply whatever the account's own shell is).
+  /// Runs [script] in a login POSIX shell, so `~/.profile` PATH tweaks apply
+  /// whatever the account's own shell is.
   Future<RemoteExecResult> run(String script, {Duration timeout = const Duration(seconds: 30)});
 }
 
@@ -32,22 +32,6 @@ String redactRemoteTokens(String text) => text.replaceAll(RegExp(r'token=[^\s&#]
 
 /// Single-quotes [value] for POSIX sh.
 String shQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
-
-/// `sh -lc '<script>'`: works under bash, zsh, fish and busybox accounts alike.
-///
-/// Both quotes and backslashes are kept outside the quoted spans: fish reads
-/// `\\` and `\'` inside single quotes as escapes, so a script that nests its
-/// own quoting (the bootstrap trap does) would otherwise be misparsed there.
-///
-/// A Windows OpenSSH server (Git Bash) collapses a `\\` pair in the command
-/// line into a single backslash before bash sees it, which would turn a lone
-/// `\` into an escaped quote. Every script built by [RemoteDshBootstrap] is
-/// therefore written without backslashes, and the command built from it holds
-/// no backslash pair.
-String loginShell(String script) {
-  final escaped = script.replaceAllMapped(RegExp(r"['\\]"), (match) => "'\\${match[0]}'");
-  return "sh -lc '$escaped'";
-}
 
 /// Runs scripts with the local `/bin/sh` (tests, and a "remote" that is this
 /// machine).

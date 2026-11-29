@@ -99,6 +99,14 @@ abstract class SshTransport implements RemoteShell {
 typedef SshTransportFactory = Future<SshTransport> Function(SshConnectParams params, HostKeyCheck verifyHostKey);
 
 /// dartssh2-backed transport.
+/// Remote command that runs a login POSIX shell reading its script from stdin.
+///
+/// The script never travels on the command line: a Windows OpenSSH server
+/// (Git Bash) re-parses and re-quotes that line before bash sees it, which
+/// mangled the bootstrap script (`unexpected EOF while looking for matching
+/// quote`, `syntax error near unexpected token 'do'`).
+const _loginShellCommand = 'sh -l';
+
 class DartSshTransport implements SshTransport, RemoteBootstrapShell {
   /// Takes ownership of an authenticated client, including closing it.
   DartSshTransport.fromClient(this._client);
@@ -282,10 +290,9 @@ class DartSshTransport implements SshTransport, RemoteBootstrapShell {
     final out = _BootstrapOutput(marker, 'stdout');
     final err = _BootstrapOutput(marker, 'stderr');
     // Each stream's frame follows all of that stream's script output,
-    // including the log tail after an exited/timeout result. No backslash
-    // escapes: the script has to survive the account shell of a Windows
-    // OpenSSH server, which collapses `\\` in the command line (see
-    // loginShell).
+    // including the log tail after an exited/timeout result. The script travels
+    // on stdin, so nothing here has to survive the account shell of a Windows
+    // OpenSSH server re-parsing the command line.
     final trap =
         r'_dsh_status=$?; trap - 0; echo; '
         'printf ${shQuote('$marker stdout %s')} "\$_dsh_status"; echo; '
@@ -293,7 +300,7 @@ class DartSshTransport implements SshTransport, RemoteBootstrapShell {
         'printf ${shQuote('$marker stderr %s')} "\$_dsh_status" >&2; echo >&2; '
         r'exit "$_dsh_status"';
     // Keep any login-profile EXIT handler outside this script's trap.
-    final command = loginShell('(\ntrap ${shQuote(trap)} 0\n$script\n)');
+    final wrapped = '(\ntrap ${shQuote(trap)} 0\n$script\n)';
     final completed = Completer<RemoteExecResult>();
     SSHSession? session;
     StreamSubscription<Uint8List>? stdoutSubscription;
@@ -360,7 +367,7 @@ class DartSshTransport implements SshTransport, RemoteBootstrapShell {
     // handle to cancel until it returns; reclaim a late session below.
     timer = Timer(timeout, () => fail(TimeoutException('bootstrap', timeout), StackTrace.current));
     unawaited(
-      _client.execute(command).then<void>((opened) {
+      _client.execute(_loginShellCommand).then<void>((opened) {
         if (settled) {
           opened.channel.destroy();
           return;
@@ -396,16 +403,49 @@ class DartSshTransport implements SshTransport, RemoteBootstrapShell {
             finishIfReady();
           }, onError: fail),
         );
+        try {
+          opened.stdin.add(utf8.encode(wrapped));
+          unawaited(opened.stdin.close().catchError((Object _) {}));
+        } catch (error, stack) {
+          fail(error, stack);
+        }
       }, onError: fail),
     );
     return completed.future;
   }
 
+  /// Runs [script] through `sh -l` on stdin and collects its output.
+  Future<RemoteExecResult> _runScript(String script, Duration timeout) async {
+    final session = await _client.execute(_loginShellCommand);
+    final stdout = BytesBuilder(copy: false);
+    final stderr = BytesBuilder(copy: false);
+    final output = <Future<void>>[session.stdout.forEach(stdout.add), session.stderr.forEach(stderr.add)];
+    try {
+      session.stdin.add(utf8.encode(script));
+      await session.stdin.close();
+      await session.done.timeout(
+        timeout,
+        onTimeout: () {
+          session.channel.destroy();
+          throw TimeoutException('script', timeout);
+        },
+      );
+      await Future.wait(output);
+    } finally {
+      session.channel.destroy();
+    }
+    return RemoteExecResult(
+      session.exitCode,
+      utf8.decode(stdout.takeBytes(), allowMalformed: true),
+      utf8.decode(stderr.takeBytes(), allowMalformed: true),
+    );
+  }
+
   @override
   Future<RemoteExecResult> run(String script, {Duration timeout = const Duration(seconds: 30)}) async {
-    final SSHRunResult result;
+    final RemoteExecResult result;
     try {
-      result = await _client.runWithResult(loginShell(script)).timeout(timeout);
+      result = await _runScript(script, timeout).timeout(timeout);
     } on TimeoutException {
       throw HostLinkError(
         HostLinkErrorKind.unreachable,
@@ -421,11 +461,7 @@ class DartSshTransport implements SshTransport, RemoteBootstrapShell {
         retryable: true,
       );
     }
-    return RemoteExecResult(
-      result.exitCode,
-      utf8.decode(result.stdout, allowMalformed: true),
-      utf8.decode(result.stderr, allowMalformed: true),
-    );
+    return result;
   }
 
   @override
