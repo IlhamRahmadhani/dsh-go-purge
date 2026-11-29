@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -38,9 +42,6 @@ jobs:
           cache: true
 
       - name: Install Android SDK packages
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
           SDK="$ANDROID_HOME"
@@ -55,8 +56,9 @@ jobs:
       - name: Toolchain check
         run: |
           set -euo pipefail
-          flutter config --no-analytics
+          flutter config --no-analytics --android-sdk "$ANDROID_HOME"
           flutter --version
+          ls "$ANDROID_HOME/ndk"
           java -version
           node --version
           python3 --version
