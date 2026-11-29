@@ -436,8 +436,9 @@ void main() {
             startTimeout: const Duration(seconds: 5),
           );
           final result = _Outcome(bootstrap.start());
-          // The transport sends the script on stdin, so run it directly and
-          // avoid reading this machine's login profile.
+          // The transport sends the script on stdin; let the write drain first.
+          await pumpEventQueue(times: 10);
+          // Run the received script directly and avoid this machine's login profile.
           final outerTrap = shQuote(r'_outer_status=$?; printf "OUTER_EXIT %s\n" "$_outer_status"');
           final ran = await Process.run('/bin/sh', ['-c', 'trap $outerTrap 0\n${h.execution.inputText}']);
           expect(ran.exitCode, exitCode);
@@ -486,6 +487,8 @@ void main() {
               startTimeout: const Duration(seconds: 5),
             );
             final result = _Outcome(bootstrap.start());
+            // The transport sends the script on stdin; let the write drain first.
+            await pumpEventQueue(times: 10);
             // SSH passes the command to the account's shell first; the script
             // itself arrives on stdin and is never re-parsed by that shell.
             final ran = await _runWithInput(
