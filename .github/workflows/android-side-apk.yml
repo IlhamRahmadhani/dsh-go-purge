@@ -95,10 +95,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p runtime/out/arm64-v8a
-          curl -fL --retry 3 -o "$RUNNER_TEMP/dsh-go-1.4.1-arm64.apk" \
-            https://github.com/ccch1mneyyy/dsh-go/releases/download/v1.4.1/dsh-go-1.4.1-arm64.apk
+          # The upstream ccch1mneyyy/dsh-go account is gone (404), so the runtime
+          # bundle is hosted on this fork's runtime-v1.4.1 release instead:
+          # assets/runtime and lib/arm64-v8a extracted from dsh-go-1.4.1-arm64.apk.
+          curl -fL --retry 3 -o "$RUNNER_TEMP/runtime.zip" \
+            https://github.com/IlhamRahmadhani/dsh-go-purge/releases/download/runtime-v1.4.1/runtime-arm64-v8a-v1.4.1.zip
           rm -rf "$RUNNER_TEMP/apk" && mkdir -p "$RUNNER_TEMP/apk"
-          unzip -q "$RUNNER_TEMP/dsh-go-1.4.1-arm64.apk" 'assets/runtime/*' 'lib/arm64-v8a/*' -d "$RUNNER_TEMP/apk"
+          unzip -q "$RUNNER_TEMP/runtime.zip" -d "$RUNNER_TEMP/apk"
           mkdir -p runtime/out/arm64-v8a/assets runtime/out/arm64-v8a/jniLibs/arm64-v8a
           cp -a "$RUNNER_TEMP/apk/assets/runtime" runtime/out/arm64-v8a/assets/
           cp -a "$RUNNER_TEMP/apk/lib/arm64-v8a/." runtime/out/arm64-v8a/jniLibs/arm64-v8a/
