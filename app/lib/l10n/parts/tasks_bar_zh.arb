@@ -1,0 +1,37 @@
+{
+  "dockTasksWaiting": "{count} 个等你",
+  "@dockTasksWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dockTasksRunning": "{count} 个在跑",
+  "@dockTasksRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dockTasksFinished": "{count} 个跑完了",
+  "@dockTasksFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dockTasksUntitled": "新对话",
+  "dockTasksInterrupted": "{count} 个已中断",
+  "@dockTasksInterrupted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dockTasksStopped": "已中断",
+  "dockTasksCurrent": "当前"
+}

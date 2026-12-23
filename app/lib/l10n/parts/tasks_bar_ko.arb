@@ -1,0 +1,9 @@
+{
+  "dockTasksWaiting": "{count}개 대기 중",
+  "dockTasksRunning": "{count}개 실행 중",
+  "dockTasksFinished": "{count}개 완료",
+  "dockTasksInterrupted": "{count}개 중단됨",
+  "dockTasksUntitled": "새 대화",
+  "dockTasksStopped": "중단됨",
+  "dockTasksCurrent": "현재"
+}

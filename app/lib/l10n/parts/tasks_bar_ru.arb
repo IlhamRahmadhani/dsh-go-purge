@@ -1,0 +1,9 @@
+{
+  "dockTasksWaiting": "Ожидают: {count}",
+  "dockTasksRunning": "Выполняется: {count}",
+  "dockTasksFinished": "Готово: {count}",
+  "dockTasksInterrupted": "Прервано: {count}",
+  "dockTasksUntitled": "Новый чат",
+  "dockTasksStopped": "Прервано",
+  "dockTasksCurrent": "Текущий"
+}
