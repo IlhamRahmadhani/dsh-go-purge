@@ -1,0 +1,16 @@
+{
+  "name": "dsh-profile-web",
+  "private": true,
+  "dependencies": {
+    "dsh-purge-community": "https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/v1.8.22/dsh-purge-community-1.8.22.tgz"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "dsh-purge-community"
+      ]
+    }
+  }
+}

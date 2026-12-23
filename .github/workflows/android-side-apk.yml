@@ -1,14 +1,15 @@
-name: Android side APK
+name: Android purge APK
 
-# Local-style build for a phone install that sits next to the released app:
-# `--side` gives the package a `.test` suffix (own data, no overwrite), the
-# release key is absent so Gradle falls back to the debug key, and the runtime
-# bundle is taken from the v1.4.1 release APK (runtime/ is unchanged since that
-# tag). Everything else is the project's own tooling/build-apk.sh.
+# DSH Go Purge: a separate app (applicationId io.github.ilhamrahmadhani.dshgo.purge)
+# that never overwrites the released DSH Go. The runtime bundle is taken from the
+# v1.4.1 release APK (runtime/ is unchanged since that tag), then the purge plugin
+# profile is injected into its rootfs (tooling/purge). Everything else is the
+# project's own tooling/build-apk.sh.
 
 on:
   push:
     branches:
+      - main
       - ci/build
   workflow_dispatch:
 
@@ -103,6 +104,23 @@ jobs:
           cp -a "$RUNNER_TEMP/apk/lib/arm64-v8a/." runtime/out/arm64-v8a/jniLibs/arm64-v8a/
           python3 -I tooling/check_runtime_bundle.py arm64
 
+      - name: Build the purge plugin profile
+        run: |
+          set -euo pipefail
+          npm install -g pnpm@11.28.5
+          pnpm --version
+          rm -rf "$RUNNER_TEMP/purge-profile"
+          cp -a tooling/purge/profile "$RUNNER_TEMP/purge-profile"
+          cd "$RUNNER_TEMP/purge-profile"
+          pnpm install --frozen-lockfile --ignore-scripts
+          ls node_modules
+
+      - name: Inject the purge profile into the runtime rootfs
+        run: |
+          set -euo pipefail
+          python3 -I tooling/purge/inject_profile.py "$RUNNER_TEMP/purge-profile" runtime/out/arm64-v8a
+          python3 -I tooling/check_runtime_bundle.py arm64
+
       # A fresh runner generates a fresh debug key, and an APK signed by a
       # different key cannot update this app. Cache the key so every build in
       # this fork shares one signature.
@@ -113,8 +131,8 @@ jobs:
           path: ~/.android/debug.keystore
           key: debug-keystore-v1
 
-      - name: Build side APK
-        run: tooling/build-apk.sh --side --no-companion --no-star
+      - name: Build purge APK
+        run: tooling/build-apk.sh --no-companion --no-star
 
       - name: Save the debug signing key
         if: steps.debugkey.outputs.cache-hit != 'true'
@@ -130,7 +148,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dsh-go-side-apk
+          name: dsh-go-purge-apk
           path: app/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14

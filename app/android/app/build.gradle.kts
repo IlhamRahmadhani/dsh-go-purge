@@ -23,6 +23,9 @@ val hasWholeReleaseKey = listOf("storeFile", "keyAlias").all { !keyProps.getProp
 // name, so they install next to the released app instead of over it. Same signing key.
 val sideBuild = providers.environmentVariable("DSH_SIDE_BUILD").orNull == "1"
 val sideSuffix = ".test"
+// DSH Go Purge is its own app: a separate applicationId keeps the released
+// DSH Go installed next to it (never overwritten).
+val purgeAppId = "io.github.ilhamrahmadhani.dshgo.purge"
 // Static shortcuts name their target package literally; a side build's release
 // resources get a copy naming its own (registered further down).
 abstract class SideShortcuts : DefaultTask() {
@@ -32,13 +35,13 @@ abstract class SideShortcuts : DefaultTask() {
 
     @TaskAction
     fun write() {
-        val main = "android:targetPackage=\"io.github.ccch1mneyyy.dsh_app\""
+        val main = "android:targetPackage=\"io.github.ilhamrahmadhani.dshgo.purge\""
         val text = source.get().asFile.readText()
         check(main in text) { "shortcuts.xml no longer names the package as $main" }
         val out = outputDir.get().asFile.resolve("xml")
         out.mkdirs()
         out.resolve("shortcuts.xml").writeText(
-            text.replace(main, "android:targetPackage=\"io.github.ccch1mneyyy.dsh_app${suffix.get()}\""))
+            text.replace(main, "android:targetPackage=\"io.github.ilhamrahmadhani.dshgo.purge${suffix.get()}\""))
     }
 }
 
@@ -72,9 +75,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.ccch1mneyyy.dsh_app"
+        applicationId = purgeAppId
         if (sideBuild) applicationIdSuffix = sideSuffix
-        manifestPlaceholders["appLabel"] = if (sideBuild) "DSH Go 测试" else "DSH Go"
+        manifestPlaceholders["appLabel"] = if (sideBuild) "DSH Go Purge 测试" else "DSH Go Purge"
         // java.nio.file (symlinks while unpacking the rootfs) needs API 26.
         minSdk = 26
         // Target 28 like Termux, so the API 29+ exec restriction on app-private
