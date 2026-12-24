@@ -45,7 +45,7 @@ class MacUpdateInstaller implements UpdateInstaller {
   final Future<Directory> Function() _temporary;
   final Future<void> Function() _onQuit;
 
-  /// `/Applications/DSH Go.app` of `/Applications/DSH Go.app/Contents/MacOS/DSH Go`.
+  /// `/Applications/DSH Go Purge.app` of `/Applications/DSH Go Purge.app/Contents/MacOS/DSH Go Purge`.
   @visibleForTesting
   static String? appOf(String executable) => RegExp(r'^(.+\.app)/Contents/MacOS/[^/]+$').firstMatch(executable)?[1];
 

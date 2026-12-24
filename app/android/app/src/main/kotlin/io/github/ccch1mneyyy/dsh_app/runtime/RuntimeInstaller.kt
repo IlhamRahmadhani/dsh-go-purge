@@ -64,6 +64,14 @@ class RuntimeInstaller(
         // cleanup, including when a different APK resumes this install.
         val recoveredVersion = engineUpgrade.recover()
         staging.deleteRecursivelySafely()
+        // A tree without its runtime.json cannot be identified or upgraded: it is an
+        // interrupted or foreign install, and `checkEngineCompatibility` would block
+        // every later attempt with runtime_upgrade_blocked:manifest. Remove it so the
+        // fresh-install path can run; there is no installed system in it to keep.
+        if (rootfs.isDirectory && !versionFile.isFile &&
+            !File(rootfs, "etc/dsh-app/runtime.json").isFile) {
+            rootfs.deleteRecursivelySafely()
+        }
         // Recovery already installed this payload. A same-version repair without a journal still extracts.
         if (recoveredVersion == manifest.runtimeVersion) return
         if (resumeRootfsInstall(baseDir, manifest.runtimeVersion, manifest.abi, manifest.raw,
