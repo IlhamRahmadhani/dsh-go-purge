@@ -2526,7 +2526,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                             TimelineDockSlot(sessionId: sessionId),
                             TodoDockSlot(sessionId: sessionId),
                             GoalDockSlot(sessionId: sessionId),
-                            TasksDockSlot(sessionId: sessionId),
                             ActivityStripSlot(
                               sessionId: sessionId,
                               onTap: () => _openRunningTrajectory(sessionId),

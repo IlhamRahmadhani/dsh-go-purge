@@ -15,9 +15,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Display
-import android.graphics.SurfaceTexture
 import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import io.flutter.embedding.android.FlutterActivity
@@ -152,20 +152,19 @@ class MainActivity : FlutterActivity() {
         val view = if (cached != null && cached.isAttachedToWindow) {
             cached
         } else {
-            flutterTextureView(findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)) ?: return
+            flutterSurfaceView(findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)) ?: return
         }
-        if (view !== cached) votedView = WeakReference(view)
-        // A TextureView keeps its texture across pause and resume, so a vote made here lands; before
-        // the texture exists there is nothing to vote on (the next resume does it).
-        val texture = view.surfaceTexture ?: return
-        // A Surface over Flutter's own texture only carries the frame-rate vote; releasing it leaves
-        // the texture, and Flutter's use of it, alone.
-        val surface = Surface(texture)
-        try {
-            surface.setFrameRate(want?.refreshRate ?: 0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-        } finally {
-            surface.release()
+        if (view !== cached) {
+            votedView = WeakReference(view)
+            // Coming back from the background, onResume runs before the surface is made again.
+            view.holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) = applyRefreshRate()
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+                override fun surfaceDestroyed(holder: SurfaceHolder) {}
+            })
         }
+        val surface = view.holder.surface
+        if (surface.isValid) surface.setFrameRate(want?.refreshRate ?: 0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
     }
 
     private fun maxDisplayMode(): Display.Mode? {
@@ -192,14 +191,14 @@ class MainActivity : FlutterActivity() {
     private var cachedWidth: Int = 0
     private var cachedHeight: Int = 0
 
-    /** Flutter's TextureView, which [applyRefreshRate] also votes on. */
-    private var votedView: WeakReference<TextureView>? = null
+    /** Flutter's SurfaceView, which [applyRefreshRate] also votes on. */
+    private var votedView: WeakReference<SurfaceView>? = null
 
-    private fun flutterTextureView(view: View?): TextureView? {
-        if (view is TextureView) return view
+    private fun flutterSurfaceView(view: View?): SurfaceView? {
+        if (view is SurfaceView) return view
         if (view is ViewGroup) {
             for (index in 0 until view.childCount) {
-                flutterTextureView(view.getChildAt(index))?.let { return it }
+                flutterSurfaceView(view.getChildAt(index))?.let { return it }
             }
         }
         return null

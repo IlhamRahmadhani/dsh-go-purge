@@ -48,7 +48,6 @@ class EdgeBeamModelTest {
         val reach = EdgeBeamSpec.REACH * w
         assertTrue(EdgeRim.hug(reach, EdgeRim.MAX_THICKNESS, w) * EdgeBeamSpec.DARK.rim * 255 < 0.5f)
         assertTrue(EdgeRim.hug(reach, 1f, EdgeBeamSpec.BLOOM_DP * density) * EdgeBeamSpec.DARK.bloom * 255 < 0.5f)
-        assertEquals(8.4f, EdgeBeamSpec.WIDTH_DP, 0f)
         // A light in the bezel, not a frame over the app: spent before a page's own margin ends.
         assertTrue(EdgeRim.hug(16f * density, EdgeRim.MAX_THICKNESS, w) * EdgeBeamSpec.DARK.rim < 0.1f)
     }
@@ -123,30 +122,10 @@ class EdgeBeamModelTest {
         assertTrue(EdgeBeamSpec.FRAME_MS >= 16)
     }
 
-    @Test fun theDisplaysCornerRadiiWinOverTheFallback() {
-        val uniform = EdgeBeamSpec.cornersPx(intArrayOf(120, 120, 120, 120), density)
-        assertEquals(120f, uniform[0], 0f)
-        // A folded phone's outer screen: round on the right, square on the left. A radius under one
-        // rim width is a token, not a corner the panel masks: the rim draws it square (into the vertex,
-        // so no unlit wedge is left) and the shader rounds the falloff by the band's own width.
-        val mixed = EdgeBeamSpec.cornersPx(intArrayOf(28, 154, 154, 28), density)
-        assertEquals(0f, mixed[0], 0f)
-        assertEquals(154f, mixed[1], 0f)
-        assertEquals(154f, mixed[2], 0f)
-        assertEquals(0f, mixed[3], 0f)
-        // Just past the rim width it is a real corner and the rim follows it.
-        val wide = EdgeBeamSpec.cornersPx(intArrayOf(40, 40, 40, 40), density)
-        assertEquals(40f, wide[2], 0f)
-        val fallback = 28 * 2.625f
-        assertEquals(fallback, EdgeBeamSpec.cornersPx(null, density)[0], 0.001f)
-        assertEquals(fallback, EdgeBeamSpec.cornersPx(intArrayOf(0, 0, 0, 0), density)[3], 0.001f)
-    }
-
-    @Test fun oneSquareCornerKeepsThePerimeterShort() {
-        // Mixed radii: the straights lose 2 × 364 px, the arcs add a quarter of it.
-        assertEquals(2 * (1080f + 2400f) - 2 * 364f + (0.5 * PI * 364f).toFloat(),
-            EdgeRim.perimeter(1080f, 2400f, floatArrayOf(28f, 154f, 154f, 28f)), 0.01f)
-        assertEquals(perimeter, EdgeRim.perimeter(1080f, 2400f, floatArrayOf(110f, 110f, 110f, 110f)), 0.01f)
+    @Test fun theDisplaysCornerRadiusWinsOverTheFallback() {
+        assertEquals(120f, EdgeBeamSpec.cornerPx(120, 2.625f), 0f)
+        assertEquals(28 * 2.625f, EdgeBeamSpec.cornerPx(null, 2.625f), 0.001f)
+        assertEquals(28 * 2.625f, EdgeBeamSpec.cornerPx(0, 2.625f), 0.001f)
     }
 
     // ---- 配色：跟 App 的主色 ------------------------------------------------------------------------

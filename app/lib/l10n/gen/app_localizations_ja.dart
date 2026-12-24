@@ -28087,35 +28087,6 @@ class L10nJa extends L10n {
   String get shellChatTitle => 'チャットタイトル';
 
   @override
-  String dockTasksWaiting(int count) {
-    return '{count} 件が待機中';
-  }
-
-  @override
-  String dockTasksRunning(int count) {
-    return '{count} 件が実行中';
-  }
-
-  @override
-  String dockTasksFinished(int count) {
-    return '{count} 件完了';
-  }
-
-  @override
-  String dockTasksInterrupted(int count) {
-    return '{count} 件中断';
-  }
-
-  @override
-  String get dockTasksUntitled => '新しいチャット';
-
-  @override
-  String get dockTasksStopped => '中断しました';
-
-  @override
-  String get dockTasksCurrent => '現在';
-
-  @override
   String shellUnreadCount(int count) {
     return '未読 $count件';
   }

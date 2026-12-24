@@ -1782,7 +1782,7 @@ def launch_template():
         "pnpm_config_registry=" + NPMMIRROR,
         "UV_USE_IO_URING=0",
         "NARB_DISABLE_NATIVE_CACHE=1",
-        "NODE_OPTIONS=--dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=1500",
+        "NODE_OPTIONS=--dns-result-order=ipv4first",
     ]
     argv = [
         "{NATIVE_LIB_DIR}/libproot.so",

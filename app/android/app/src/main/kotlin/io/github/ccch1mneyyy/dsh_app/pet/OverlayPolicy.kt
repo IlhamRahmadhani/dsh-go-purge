@@ -361,7 +361,7 @@ internal class PetTaps(private val timeoutMs: Long, private val slop: Float) {
  *   or always with 「一直显示」;
  * - hides while the app is on screen, during a phone-control task (its own status pill is up),
  *   and for the rest of the day after 「今天不再显示」;
- * - leaves while the screen is locked, pauses with it off;
+ * - pauses with the screen off or locked;
  * - collapses [IDLE_COLLAPSE_MS] after the last thing going on (not with 「一直显示」);
  * - stays lit while active; after activity ends, dims after [DIM_AFTER_MS] idle unless a touch
  *   or a new call for attention restarts the wait: whole where it docks, at [DIM_ALPHA], still
@@ -381,17 +381,8 @@ class OverlayMachine {
     /** The pack for the pushed id is loaded. */
     var hasPet = false
     var interactive = true
-
-    /** The lock screen is up: the pet stays away (its picture on a locked screen is a leak, not company). */
-    var locked = false
     var phoneTask = false
     var dshService = false
-
-    /**
-     * Another app covers the whole screen: the pet stays out of it, and comes back only while
-     * something asks the person for an answer (a bubble, an open ask) or calls for attention.
-     */
-    var immersive = false
 
     /** 问一句 is open, or an answer from a bubble is on its way: the pet stays out and lit. */
     var holding = false
@@ -514,16 +505,7 @@ class OverlayMachine {
             bubble?.untilMs,
             if (!alwaysShow && !push.active && recent) lastActiveAt + IDLE_COLLAPSE_MS else null,
         ).minOrNull()
-        // A full-bleed app is exactly where a floating body is in the way; a result or a question
-        // is exactly why it has to be seen again. Everything else waits until that app goes away.
-        // Only a bubble or an open ask asks to be seen: `calling` stays true while Dart keeps the
-        // state up, which would never let the pet step back behind a video.
-        val asking = bubble != null || holding
-        if (immersive && !asking) return hidden("immersive", wakeAt = wakeAt)
         if (phoneTask) return hidden("phone task", keepAlive = true, wakeAt = wakeAt)
-        // Locked goes before screen-off: a locked screen is usually also dark, and there the pet
-        // leaves outright rather than pausing behind the keyguard.
-        if (locked) return hidden("locked")
         if (!interactive) return Decision(Visibility.PAUSED, false, !dshService, bubble, wakeAt, "screen off")
         return Decision(Visibility.SHOWN, false, !dshService, bubble, wakeAt, if (push.active) "active" else "recent")
     }

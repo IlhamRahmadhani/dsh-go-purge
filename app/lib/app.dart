@@ -35,7 +35,6 @@ import 'ui/chat/dsh_ui/dsh_ui_model.dart' show DshUiAppAccent;
 import 'ui/chat/run_info.dart' show runActivityProvider;
 import 'ui/common/keyboard_motion.dart';
 import 'ui/common/side_insets.dart';
-import 'ui/shell/narrow_pane_guard.dart';
 import 'ui/fx/bot_avatar/bot_avatar.dart' show BotAvatar;
 import 'ui/launch/launch_overlay.dart';
 import 'ui/shell/root_gate.dart';
@@ -366,8 +365,8 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
                   LaunchUnder(
                     child: MacWindowInsets(
                       child: Platform.operatingSystem == 'ohos'
-                          ? EasedKeyboardInset(child: MirroredSideInsets(child: NarrowPaneGuard(child: child!)))
-                          : MirroredSideInsets(child: NarrowPaneGuard(child: child!)),
+                          ? EasedKeyboardInset(child: MirroredSideInsets(child: child!))
+                          : MirroredSideInsets(child: child!),
                     ),
                   ),
                   const LaunchLayer(),

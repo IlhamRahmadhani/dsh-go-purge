@@ -28138,35 +28138,6 @@ class L10nKo extends L10n {
   String get shellChatTitle => '채팅 제목';
 
   @override
-  String dockTasksWaiting(int count) {
-    return '{count}개 대기 중';
-  }
-
-  @override
-  String dockTasksRunning(int count) {
-    return '{count}개 실행 중';
-  }
-
-  @override
-  String dockTasksFinished(int count) {
-    return '{count}개 완료';
-  }
-
-  @override
-  String dockTasksInterrupted(int count) {
-    return '{count}개 중단됨';
-  }
-
-  @override
-  String get dockTasksUntitled => '새 대화';
-
-  @override
-  String get dockTasksStopped => '중단됨';
-
-  @override
-  String get dockTasksCurrent => '현재';
-
-  @override
   String shellUnreadCount(int count) {
     return '읽지 않음 $count개';
   }

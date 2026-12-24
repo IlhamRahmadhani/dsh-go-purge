@@ -1,9 +1,0 @@
-{
-  "dockTasksWaiting": "{count} en espera",
-  "dockTasksRunning": "{count} en curso",
-  "dockTasksFinished": "{count} terminados",
-  "dockTasksInterrupted": "{count} interrumpidos",
-  "dockTasksUntitled": "Nuevo chat",
-  "dockTasksStopped": "Interrumpido",
-  "dockTasksCurrent": "Actual"
-}

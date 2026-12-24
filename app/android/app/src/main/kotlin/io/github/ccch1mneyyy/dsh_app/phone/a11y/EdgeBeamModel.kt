@@ -18,28 +18,17 @@ import kotlin.math.sin
 
 /** The rim's numbers. */
 internal object EdgeBeamSpec {
-    /**
-     * How far in the colour reaches where the rim is of average thickness. Distortion waves' Edges
-     * default was 14; the band read as too thick on a phone screen, so everything width-wise below
-     * is 60% of that (14 → 8.4), which thins it by about 40% while keeping the same falloff shape.
-     */
-    const val WIDTH_DP = 8.4f
+    /** How far in the colour reaches where the rim is of average thickness: half Distortion waves' Edges default, a light in the bezel rather than a frame over the app. */
+    const val WIDTH_DP = 7f
 
-    /** The still line the rim settles into while paused: the same falloff, this wide. */
-    const val LINE_DP = 1.8f
+    /** The still line the rim settles into while paused or quiet: the same falloff, this wide. */
+    const val LINE_DP = 2f
 
     /** Border beam's stroke: a bright line right on the screen's edge, the same falloff, this wide. */
-    const val CORE_DP = 1.5f
+    const val CORE_DP = 1.6f
 
     /** Border beam's bloom: a wider glow, strongest under a beam, the same falloff, this wide. */
-    const val BLOOM_DP = 15.6f
-
-    /**
-     * A display radius under this counts as square. Kept at the old rim width on purpose: the
-     * corner rules (§1.7) were settled against a 14 dp band, and they must not change just because
-     * the band got thinner.
-     */
-    const val SQUARE_BELOW_DP = 14f
+    const val BLOOM_DP = 16f
 
     /**
      * Peak opacity on the screen's edge where a beam passes ([rim]; between the beams it is
@@ -47,9 +36,9 @@ internal object EdgeBeamSpec {
      */
     class Preset(val rim: Float, val line: Float, val core: Float, val bloom: Float)
 
-    // 70% of the original peaks: the band should read as a hint at the edge, not a painted line.
-    val DARK = Preset(rim = 0.63f, line = 0.38f, core = 0.66f, bloom = 0.42f)
-    val LIGHT = Preset(rim = 0.52f, line = 0.32f, core = 0.6f, bloom = 0.35f)
+    val DARK = Preset(rim = 0.62f, line = 0.32f, core = 0.72f, bloom = 0.3f)
+    val LIGHT = Preset(rim = 0.55f, line = 0.3f, core = 0.62f, bloom = 0.24f)
+
     /** The share of those peaks shown while it works; an unanswered question breathes between [ASK_LOW] and all of it. */
     const val WORK = 0.85f
     const val ASK_LOW = 0.35f
@@ -83,10 +72,10 @@ internal object EdgeBeamSpec {
     const val BEAM_GAIN = 0.35f
 
     /** The stroke between the beams, as a share of its peak: always there, brightest under a beam. */
-    const val CORE_REST = 0.52f
+    const val CORE_REST = 0.75f
 
     /** The bloom between the beams, as a share of its peak. */
-    const val BLOOM_REST = 0.42f
+    const val BLOOM_REST = 0.6f
 
     /** Dark screens: the stroke whitens this much under a beam (Border beam's spike). */
     const val CORE_WHITEN = 0.3f
@@ -119,27 +108,9 @@ internal object EdgeBeamSpec {
 
     fun preset(dark: Boolean) = if (dark) DARK else LIGHT
 
-    /**
-     * The display's four corner radii in px — top-left, top-right, bottom-right, bottom-left — as
-     * reported, or the fallback on all four when none is. A folded phone's outer screen has two
-     * rounded corners and two nearly square ones (1168 × 1712 reports 28, 154, 154, 28), so one
-     * radius for the whole rim rounds the square corners and the glow sits off the glass.
-     *
-     * A radius under one rim width ([WIDTH_DP]) comes back as 0. A display reports a token radius for
-     * a corner whose glass is square, and following that arc leaves an unlit wedge along the corner's
-     * diagonal — the gap that showed between the rim and the glass. The rim draws such a corner square,
-     * into the vertex, and the shader rounds the falloff there by the band's own width so the corner
-     * does not crease along the diagonal.
-     */
-    fun cornersPx(reported: IntArray?, density: Float): FloatArray {
-        val fallback = CORNER_FALLBACK_DP * density
-        if (reported == null || reported.none { it > 0 }) return FloatArray(4) { fallback }
-        val square = SQUARE_BELOW_DP * density
-        return FloatArray(4) {
-            val radius = max(reported.getOrElse(it) { 0 }, 0).toFloat()
-            if (radius < square) 0f else radius
-        }
-    }
+    /** The display's corner radius in px, or the fallback. */
+    fun cornerPx(reported: Int?, density: Float): Float =
+        reported?.takeIf { it > 0 }?.toFloat() ?: (CORNER_FALLBACK_DP * density)
 }
 
 /**
@@ -166,17 +137,10 @@ internal object EdgeRim {
     val MAX_THICKNESS: Float = even((B.maxOf { (0.2 + 2.6 * it) * 1.25 } + BASE).div(NORM).toFloat())
 
     /** The length round a [w] × [h] rect with corners of radius [r] (any unit). */
-    fun perimeter(w: Float, h: Float, r: Float): Float = perimeter(w, h, FloatArray(4) { r })
-
-    /**
-     * The length round a [w] × [h] rect whose four corners (top-left, top-right, bottom-right,
-     * bottom-left) have the radii in [r]: each corner swaps two straight radii for a quarter circle,
-     * so the straights lose 2 × the radii' sum and the arcs add a quarter circle of it.
-     */
-    fun perimeter(w: Float, h: Float, r: FloatArray): Float {
-        val cap = min(w, h) / 2
-        val sum = r.sumOf { min(it, cap).toDouble() }
-        return (2 * (w + h) - 2 * sum + 0.5 * PI * sum).toFloat()
+    fun perimeter(w: Float, h: Float, r: Float): Float {
+        val ex = max(w / 2 - r, 0f)
+        val ey = max(h / 2 - r, 0f)
+        return (4 * (ex + ey + 0.5 * PI * r)).toFloat()
     }
 
     /**

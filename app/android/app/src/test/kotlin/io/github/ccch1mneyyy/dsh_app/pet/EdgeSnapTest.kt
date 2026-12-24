@@ -25,11 +25,8 @@ class EdgeSnapTest {
     @Test fun aFlingWinsOverPosition() {
         assertEquals(Side.RIGHT, EdgeSnap.sideFor(100, w, portrait, 2500f))
         assertEquals(Side.LEFT, EdgeSnap.sideFor(800, w, portrait, -1300f))
-        // A light flick counts: 700 px/s is the line.
-        assertEquals(Side.RIGHT, EdgeSnap.sideFor(100, w, portrait, 700f))
-        assertEquals(Side.LEFT, EdgeSnap.sideFor(800, w, portrait, -700f))
         // A slow drift doesn't count as a fling.
-        assertEquals(Side.LEFT, EdgeSnap.sideFor(100, w, portrait, 400f))
+        assertEquals(Side.LEFT, EdgeSnap.sideFor(100, w, portrait, 900f))
     }
 
     @Test fun dockedPositionsKeepClearOfBarsAndCutout() {
@@ -212,38 +209,5 @@ class EdgeSnapTest {
         assertTrue(EdgeSnap.overDismiss(WindowPos(c.x - 100 + 40, c.y - 75 + 30), 200, 150, c, 50))
         assertFalse(EdgeSnap.overDismiss(WindowPos(c.x - 100 + 40, c.y - 75 + 31), 200, 150, c, 50))
     }
-    @Test fun dockedPositionCanSitOnTheVeryEdge() {
-        // No sideways margin: the pet touches the edge of the screen, cutout or not.
-        assertEquals(0, EdgeSnap.position(Dock(Side.LEFT, 0.5f), w, h, portrait, m, marginX = 0).x)
-        assertEquals(2400 - w, EdgeSnap.position(Dock(Side.RIGHT, 0.5f), w, h, landscape, m, marginX = 0).x)
-        // The gap above and below is still the margin.
-        assertEquals(m, EdgeSnap.position(Dock(Side.RIGHT, 0f), w, h, landscape, m, marginX = 0).y)
-    }
-
-    @Test fun theSplitIsTheMiddleOfTheScreenByThePicture() {
-        assertEquals(Side.LEFT, EdgeSnap.sideFor(539.9f, portrait, 0f))
-        assertEquals(Side.RIGHT, EdgeSnap.sideFor(540f, portrait, 0f))
-        // A picture whose centre is left of the middle docks left, even from a window on the right.
-        assertEquals(Side.LEFT, EdgeSnap.dockFor(700, 1200, w, h, portrait, m, centerX = 500f).side)
-        assertEquals(Side.RIGHT, EdgeSnap.dockFor(100, 1200, w, h, portrait, m, centerX = 600f).side)
-    }
-    @Test fun aKeyboardLiftsThePetOnlyWhenItReaches() {
-        // 1080×2400, keyboard top at 1600: a pet 198 tall at y 1200 is clear and stays put.
-        assertEquals(WindowPos(0, 1200), EdgeSnap.aboveIme(WindowPos(0, 1200), h, 1600, m, 96 + m))
-        // At y 1500 it would be covered: raised to sit just above the keyboard.
-        assertEquals(1600 - h - m, EdgeSnap.aboveIme(WindowPos(0, 1500), h, 1600, m, 96 + m).y)
-        // No keyboard: unchanged.
-        assertEquals(WindowPos(0, 1500), EdgeSnap.aboveIme(WindowPos(0, 1500), h, null, m, 96 + m))
-        // A keyboard taller than the screen can't push it above the top of the safe area.
-        assertEquals(96 + m, EdgeSnap.aboveIme(WindowPos(0, 1500), h, 100, m, 96 + m).y)
-    }
-
-    @Test fun theAreaAboveTheKeyboardIsTheUsableOne() {
-        val a = portrait.aboveKeyboard(1600)
-        assertEquals(2400 - 1600, a.bottom)
-        assertEquals(1600 - h, EdgeSnap.clampDrag(0, 5000, w, h, a).y)
-        // No keyboard, or one below the bars' own inset: the area is the one it always was.
-        assertEquals(portrait, portrait.aboveKeyboard(null))
-        assertEquals(portrait, portrait.aboveKeyboard(2400 - 63))
-    }
 }
+

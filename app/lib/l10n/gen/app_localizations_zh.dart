@@ -27992,35 +27992,6 @@ class L10nZh extends L10n {
   String get shellChatTitle => '对话标题';
 
   @override
-  String dockTasksWaiting(int count) {
-    return '$count 个等你';
-  }
-
-  @override
-  String dockTasksRunning(int count) {
-    return '$count 个在跑';
-  }
-
-  @override
-  String dockTasksFinished(int count) {
-    return '$count 个跑完了';
-  }
-
-  @override
-  String dockTasksInterrupted(int count) {
-    return '$count 个已中断';
-  }
-
-  @override
-  String get dockTasksUntitled => '新对话';
-
-  @override
-  String get dockTasksStopped => '已中断';
-
-  @override
-  String get dockTasksCurrent => '当前';
-
-  @override
   String shellUnreadCount(int count) {
     return '$count 条未读';
   }

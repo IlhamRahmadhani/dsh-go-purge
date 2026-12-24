@@ -30556,35 +30556,6 @@ class L10nRu extends L10n {
   String get shellChatTitle => 'Название чата';
 
   @override
-  String dockTasksWaiting(int count) {
-    return 'Ожидают: {count}';
-  }
-
-  @override
-  String dockTasksRunning(int count) {
-    return 'Выполняется: {count}';
-  }
-
-  @override
-  String dockTasksFinished(int count) {
-    return 'Готово: {count}';
-  }
-
-  @override
-  String dockTasksInterrupted(int count) {
-    return 'Прервано: {count}';
-  }
-
-  @override
-  String get dockTasksUntitled => 'Новый чат';
-
-  @override
-  String get dockTasksStopped => 'Прервано';
-
-  @override
-  String get dockTasksCurrent => 'Текущий';
-
-  @override
   String shellUnreadCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

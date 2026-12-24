@@ -7,7 +7,6 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
-import android.view.accessibility.AccessibilityWindowInfo
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -26,7 +25,6 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
@@ -114,8 +112,6 @@ internal object PetOverlay {
     /** Her menu's 「隐藏一小时」. */
     private const val HIDE_MS = 60 * 60_000L
     private const val POLL_MS = 2_000L
-    /** Reading the keyboard's place is a binder call: at most this often. */
-    private const val IME_REFRESH_MS = 250L
     private const val OPEN_CHECK_MS = 1_500L
     private const val MENU_MS = 8_000L
     private const val BUBBLE_FADE_MS = 150L
@@ -199,9 +195,6 @@ internal object PetOverlay {
     private var petView: PetView? = null
     private var petParams: WindowManager.LayoutParams? = null
     private var systemShown = true
-    /** The keyboard's top on screen while one shows; [IME_REFRESH_MS] at most stale. */
-    private var imeTop: Int? = null
-    private var imeReadAt = 0L
     private var companionResident = false
     private var companionName = "Companion"
     private var companionBubble: PetBubble? = null
@@ -627,14 +620,11 @@ internal object PetOverlay {
             return
         }
         refreshCanDraw()
-        refreshIme()
         machine.canHost = overlayHost() != OverlayHost.NONE
         machine.hasPet = loaded != null && loadedKey == packKey(machine.last)
         machine.phoneTask = PhoneControl.peek()?.foregroundLine() != null
         machine.dshService = DshService.isRunning
         machine.interactive = interactive()
-        machine.locked = locked()
-        machine.immersive = ImmersiveWatch.immersive
         machine.holding = askView != null || menuView != null || answerState.bubbleId != null || returnAsk ||
             companionBubble != null
         val t = now()
@@ -733,7 +723,7 @@ internal object PetOverlay {
         if (!alive(ticket)) return
         stopLoop()
         slideAnim?.cancel()
-        val area = usableArea()
+        val area = safeArea()
         // Full-body default, within both the readback cap and the existing dock margins.
         val geometry = CompanionFloatGeometry.fit(
             v.context.dp(PetSize.dpOf(machine.last?.size) * 4),
@@ -753,7 +743,7 @@ internal object PetOverlay {
                     val wanted = CompanionFloatGeometry.move(previous, before, next)
                     v.setCompanionBounds(next)
                     val pos = when {
-                        dragging -> EdgeSnap.clampDrag(wanted.x, wanted.y, next.width, next.height, usableArea())
+                        dragging -> EdgeSnap.clampDrag(wanted.x, wanted.y, next.width, next.height, safeArea())
                         // Her first picture docks by what she draws, so she leans on the side; after
                         // that the viewport stays put and only the crop follows her (no jitter).
                         box != null && !companionDocked -> {
@@ -800,7 +790,7 @@ internal object PetOverlay {
             // 12+ treating this invisible application overlay as an occluder.
             p.alpha = 0f
             p.flags = p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            placeRest(v, p, EdgeSnap.position(dock, v.reach, area, edge(v.context), marginX = 0))
+            placeRest(v, p, EdgeSnap.position(dock, v.reach, area, edge(v.context)))
             update(v, p)
             renderer.state(machine.last?.state ?: PetPack.IDLE, machine.last?.reduceMotion == true)
             renderer.dim(dimmed)
@@ -840,15 +830,12 @@ internal object PetOverlay {
      * it leans on the side ([EdgeSnap.hug]), half past it while tucked; the pixel pet keeps room
      * for every frame it may play.
      */
-    private fun dockedRest(v: PetView, area: SafeArea = safeArea()): WindowPos {
-        val at = when {
-            v.companionGeometry != null ->
-                EdgeSnap.hug(dock, v.frame.width, v.frame.height, area, edge(v.context), v.context.dp(HUG_DP), tucking.tucked)
-            tucking.tucked -> EdgeSnap.tucked(dock, v.pixelWidth, v.reach, area, edge(v.context))
-            else -> EdgeSnap.position(dock, v.reach, area, edge(v.context), marginX = 0)
-        }
-        return clearOfIme(at, v.frame.height, area).let { if (petLift == 0) it else WindowPos(it.x, it.y - petLift) }
-    }
+    private fun dockedRest(v: PetView, area: SafeArea = safeArea()): WindowPos = when {
+        v.companionGeometry != null ->
+            EdgeSnap.hug(dock, v.frame.width, v.frame.height, area, edge(v.context), v.context.dp(HUG_DP), tucking.tucked)
+        tucking.tucked -> EdgeSnap.tucked(dock, v.pixelWidth, v.reach, area, edge(v.context))
+        else -> EdgeSnap.position(dock, v.reach, area, edge(v.context))
+    }.let { if (petLift == 0) it else WindowPos(it.x, it.y - petLift) }
 
     /** How far she stands above her dock: up on the keyboard while they talk. */
     private var petLift = 0
@@ -865,13 +852,6 @@ internal object PetOverlay {
         placeRest(v, p, dockedRest(v))
         update(v, p)
     }
-
-    /**
-     * The dock, lifted so a keyboard never covers the pet: only when the keyboard reaches it, so
-     * with none (or one below the dock) the pet keeps the place it had and comes back to it after.
-     */
-    private fun clearOfIme(at: WindowPos, h: Int, area: SafeArea): WindowPos =
-        EdgeSnap.aboveIme(at, h, imeTop, edge(app), area.top + edge(app))
 
     /** [dockedRest], leaned out as far as a peek has her now. */
     private fun edgeRest(v: PetView, area: SafeArea = safeArea()): WindowPos {
@@ -1219,7 +1199,7 @@ internal object PetOverlay {
         p.width = next.width
         p.height = next.height
         placeRest(v, p, rest)
-        if (dragging) EdgeSnap.clampDrag(p.x, p.y, p.width, p.height, usableArea()).let { p.x = it.x; p.y = it.y }
+        if (dragging) EdgeSnap.clampDrag(p.x, p.y, p.width, p.height, safeArea()).let { p.x = it.x; p.y = it.y }
         update(v, p)
     }
 
@@ -1288,7 +1268,7 @@ internal object PetOverlay {
             view.contentDescription = loaded?.pack?.name ?: AppStrings.get(app, R.string.pet_label)
             dimmed = false
             systemShown = true
-            val pos = EdgeSnap.position(dock, view.reach, safeArea(), edge(ctx), marginX = 0)
+            val pos = EdgeSnap.position(dock, view.reach, safeArea(), edge(ctx))
             val hardware = if (companionEndpoint != null && !companionRecovery.fallback)
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED else 0
             val params = baseParams(view.pixelWidth, view.pixelHeight, hardware).apply { x = pos.x; y = pos.y }
@@ -1461,15 +1441,12 @@ internal object PetOverlay {
         if (animationsOn()) v.animate().alpha(alpha).setDuration(if (on) 400 else 150).setInterpolator(easing).start() else v.alpha = alpha
     }
 
-    /**
-     * The screen minus status / navigation bars. The camera cutout is left out on purpose: docked,
-     * the pet sits on the very edge, under the camera if that is where the edge is.
-     */
+    /** The screen minus status / navigation bars and the cutout. */
     private fun safeArea(): SafeArea {
         val w = wm ?: appWindowContext().getSystemService(WindowManager::class.java)
         if (Build.VERSION.SDK_INT >= 30) {
             val m = w.currentWindowMetrics
-            val i = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+            val i = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             return SafeArea(m.bounds.width(), m.bounds.height(), i.left, i.top, i.right, i.bottom)
         }
         val dm = DisplayMetrics()
@@ -1487,66 +1464,6 @@ internal object PetOverlay {
             else -> SafeArea(dm.widthPixels, dm.heightPixels, 0, status, 0, nav)
         }
     }
-
-    /**
-     * Where the keyboard's top is now, or null when none shows. Read from the accessibility
-     * service's window list when that service runs (the same source phone control uses for the
-     * capsule, so a floating or split keyboard's top counts), else from this app's window metrics
-     * while one of its own windows has the keyboard.
-     */
-    private fun refreshIme() {
-        val t = now()
-        if (t - imeReadAt < IME_REFRESH_MS) return
-        imeReadAt = t
-        imeTop = if (PhoneA11yService.instance != null) imeTopFromService() else imeTopFromMetrics()
-    }
-
-    private fun imeTopFromService(): Int? {
-        val svc = PhoneA11yService.instance ?: return null
-        val r = Rect()
-        return try {
-            svc.windows.firstNotNullOfOrNull { w ->
-                if (w.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD) return@firstNotNullOfOrNull null
-                w.getBoundsInScreen(r)
-                r.top.takeIf { !r.isEmpty }
-            }
-        } catch (_: Exception) {
-            // The service went away between the two calls: no keyboard known, which is what it now is.
-            null
-        }
-    }
-
-    private fun imeTopFromMetrics(): Int? {
-        if (Build.VERSION.SDK_INT < 30) return null
-        val m = (wm ?: return null).currentWindowMetrics
-        val i = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.ime())
-        return if (i.bottom > 0) m.bounds.height() - i.bottom else null
-    }
-
-    /**
-     * A window came or went (the keyboard, the keyguard): measure again, sit where the dock now
-     * is, and let the state machine decide again. Called from the accessibility service's events.
-     */
-    fun onObstaclesChanged() {
-        if (!initialized) return
-        val was = imeTop
-        imeReadAt = 0L
-        refreshIme()
-        if (imeTop != was) seat()
-        main.post(evaluateRunnable)
-    }
-
-    /** Slides the docked pet to where it rests now (a keyboard came or went); not while it is held. */
-    private fun seat() {
-        val v = petView ?: return
-        val p = petParams ?: return
-        if (dragging || askView != null || menuView != null || companionView != null) return
-        if (!alive(petTicket)) return
-        slide(v, p, dockedRest(v)) { }
-    }
-
-    /** The screen as dragging and the ask bar may use it: never under a keyboard that is up. */
-    private fun usableArea(): SafeArea = safeArea().aboveKeyboard(imeTop)
 
     // ---- touch ----------------------------------------------------------------------------------
 
@@ -1568,10 +1485,7 @@ internal object PetOverlay {
             if (!alive(ticket)) return
             val v = petView ?: return
             val p = petParams ?: return
-            // Where the keyboard is matters for the rest of the gesture: measure it once now.
-            imeReadAt = 0L
-            refreshIme()
-            val area = usableArea()
+            val area = safeArea()
             // Picked up from the edge (tucked, or still partly past it on the way out): at the
             // untucked dock first, else the drag clamps her on screen and she stays put until
             // the finger has covered the hidden part. Picked up while out, she stays where she is.
@@ -1603,8 +1517,8 @@ internal object PetOverlay {
             val v = petView ?: return
             val p = petParams ?: return
             val s = dragStart ?: return
-            val area = usableArea()
-            // The window, lifted pose and all, stays whole on screen, and never over the keyboard.
+            val area = safeArea()
+            // The window, lifted pose and all, stays whole on screen.
             val pos = EdgeSnap.carry(s, dx, dy, v.frame, area)
             p.x = pos.x
             p.y = pos.y
@@ -1636,10 +1550,7 @@ internal object PetOverlay {
             fitFrame()
             val area = safeArea()
             val drop = dropAt ?: restPos(v, p)
-            dock = if (v.companionGeometry == null) EdgeSnap.dockFor(
-                drop, v.pixelWidth, v.reach, area, edge(v.context), velocityX,
-                centerX = drop.x + (v.body.left + v.body.right) / 2f,
-            )
+            dock = if (v.companionGeometry == null) EdgeSnap.dockFor(drop, v.pixelWidth, v.reach, area, edge(v.context), velocityX)
                 else EdgeSnap.dockFor(drop.x, drop.y, v.frame.width, v.frame.height, area, edge(v.context), velocityX)
             // Flung at a side, she tucks into it; a tap brings her back.
             val flung = abs(velocityX) >= EdgeSnap.FLING_PX_PER_S
@@ -1921,7 +1832,7 @@ internal object PetOverlay {
         val f = loaded?.frames ?: return null
         val rest = restPos(pv, pp)
         return EdgeSnap.bubble(
-            f.body.at(rest), f.art(pv.shown).at(rest), dock.side, card.first, card.second, tailPx, usableArea(),
+            f.body.at(rest), f.art(pv.shown).at(rest), dock.side, card.first, card.second, tailPx, safeArea(),
             gap = ctx.dp(4f), margin = edge(ctx), tailInset = ctx.dp(20f),
         )
     }
@@ -2343,9 +2254,9 @@ internal object PetOverlay {
         askFresh = fresh
         askCompanion = companion
         askTarget = null
-        val area = usableArea()
+        val area = safeArea()
         val at = if (pv.companionGeometry != null) petParams?.let { untuckNow(pv, it); restPos(pv, it) } ?: return
-            else clearOfIme(EdgeSnap.position(dock, pv.reach, safeArea(), edge(ctx), marginX = 0), pv.frame.height, safeArea())
+            else EdgeSnap.position(dock, pv.reach, area, edge(ctx))
         val body = f.body.at(at)
         // Her float's window is just what she draws, so what is placed sits right beside her; the
         // pixel pet's keeps clear of every frame it may play.
@@ -2545,9 +2456,7 @@ internal object PetOverlay {
         val location = IntArray(2).also(v::getLocationOnScreen)
         val gap = ctx.dp(8f)
         val y = when {
-            // Upstream's own `gap`, but against the area the keyboard leaves: taking
-            // `safeArea()` here (upstream) would put the bar back under the keyboard (§1.8).
-            overlap > 0 -> AskPlace.lift(askY, location[1], overlap, gap, usableArea(), edge(ctx))
+            overlap > 0 -> AskPlace.lift(askY, location[1], overlap, gap, safeArea(), edge(ctx))
             visible -> p.y
             else -> askY
         }
@@ -2803,18 +2712,16 @@ internal object PetOverlay {
 
     // ---- system signals -------------------------------------------------------------------------
 
-    /** The screen is on. Whether it is locked is [locked]'s question: locked hides the pet, off pauses it. */
-    private fun interactive(): Boolean = app.getSystemService(PowerManager::class.java)?.isInteractive != false
-
-    /** The keyguard is up: no pet on the lock screen. */
-    private fun locked(): Boolean = app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+    private fun interactive(): Boolean {
+        val pm = app.getSystemService(PowerManager::class.java)
+        val km = app.getSystemService(KeyguardManager::class.java)
+        return (pm?.isInteractive != false) && (km?.isKeyguardLocked != true)
+    }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED && companionEndpoint == null) return
             if (intent.action == Intent.ACTION_SCREEN_OFF || !interactive()) capture.invalidate()
-            // The keyboard goes with the screen too; its place is re-measured rather than kept.
-            refreshIme()
             evaluate()
         }
     }
@@ -2826,9 +2733,6 @@ internal object PetOverlay {
             val relevant = ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_SIZE or ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_FONT_SCALE
             if (diff and relevant == 0) return
             capture.invalidate()
-            // Folding swaps the default display: a window context cached for the old one would put
-            // the pet on a screen that is now off. The next attach takes the new one.
-            appWindowContext = null
             removeWindows()
             if (diff and ActivityInfo.CONFIG_DENSITY != 0) {
                 loadRequest++

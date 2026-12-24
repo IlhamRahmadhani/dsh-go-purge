@@ -1702,7 +1702,7 @@ class PhoneCore(
         // Arbitrary system effects cannot become an implicitly verified UI replay route.
         skillTrace.markIncomplete(owner, PhoneTaskTrace.Gap.UNCERTAIN_RESULT)
         val result = PhoneAndroidShell.run(request, owner, tasks, scope, env.androidShell(),
-            env::enabled, env::isLocked, env::gate, { env.policies().alwaysAllowEnabled }, ui)
+            env::enabled, env::isLocked, env::gate, ui)
         val successfulExit = when (val code = result["exitCode"]) {
             is Int -> code == 0
             is Long -> code == 0L
@@ -1782,11 +1782,9 @@ class PhoneCore(
         var requestedApp = selectedApp
         when (name) {
             PhoneToolCatalog.ANDROID_SHELL -> {
-                val shell = PhoneAndroidShell.parse(a) ?: return Either.Left(Out(
+                if (PhoneAndroidShell.parse(a) == null) return Either.Left(Out(
                     Json.write(PhoneAndroidShell.failure("invalidArguments")), error = true))
-                // The same allow-list `PhoneAndroidShell.run` applies: preparing a tool call must not
-                // refuse the commands that lift the lock, or that gate never runs (2026-12-13).
-                if (env.isLocked() && !PhoneAndroidShell.wakesWhileLocked(shell.command)) return Either.Left(Out(
+                if (env.isLocked()) return Either.Left(Out(
                     Json.write(PhoneAndroidShell.failure("locked")), error = true))
             }
             PhoneToolCatalog.OPEN -> {

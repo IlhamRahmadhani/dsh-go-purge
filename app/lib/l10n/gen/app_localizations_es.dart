@@ -29725,35 +29725,6 @@ class L10nEs extends L10n {
   String get shellChatTitle => 'Título del chat';
 
   @override
-  String dockTasksWaiting(int count) {
-    return '{count} en espera';
-  }
-
-  @override
-  String dockTasksRunning(int count) {
-    return '{count} en curso';
-  }
-
-  @override
-  String dockTasksFinished(int count) {
-    return '{count} terminados';
-  }
-
-  @override
-  String dockTasksInterrupted(int count) {
-    return '{count} interrumpidos';
-  }
-
-  @override
-  String get dockTasksUntitled => 'Nuevo chat';
-
-  @override
-  String get dockTasksStopped => 'Interrumpido';
-
-  @override
-  String get dockTasksCurrent => 'Actual';
-
-  @override
   String shellUnreadCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count sin leer', one: '1 sin leer');
     return '$_temp0';

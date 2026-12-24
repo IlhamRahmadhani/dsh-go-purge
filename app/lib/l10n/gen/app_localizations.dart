@@ -51215,42 +51215,6 @@ abstract class L10n {
   /// **'对话标题'**
   String get shellChatTitle;
 
-  /// No description provided for @dockTasksWaiting.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 个等你'**
-  String dockTasksWaiting(int count);
-  /// No description provided for @dockTasksRunning.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 个在跑'**
-  String dockTasksRunning(int count);
-  /// No description provided for @dockTasksFinished.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 个跑完了'**
-  String dockTasksFinished(int count);
-  /// No description provided for @dockTasksInterrupted.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 个已中断'**
-  String dockTasksInterrupted(int count);
-  /// No description provided for @dockTasksUntitled.
-  ///
-  /// In zh, this message translates to:
-  /// **'新对话'**
-  String get dockTasksUntitled;
-  /// No description provided for @dockTasksStopped.
-  ///
-  /// In zh, this message translates to:
-  /// **'已中断'**
-  String get dockTasksStopped;
-  /// No description provided for @dockTasksCurrent.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前'**
-  String get dockTasksCurrent;
-
   /// No description provided for @shellUnreadCount.
   ///
   /// In zh, this message translates to:

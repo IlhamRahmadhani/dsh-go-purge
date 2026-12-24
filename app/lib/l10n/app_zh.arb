@@ -19209,41 +19209,6 @@
   "catalogSystemActions": "系统操作",
   "catalogSystemActionsSummary": "打开应用和系统页面",
   "searchKwSystemActions": "手机操控,操作手机,代操作,打开应用,打开链接,日历,拨号,分享,导航,发通知,写剪贴板,交还,闹钟,计时器",
-  "dockTasksWaiting": "{count} 个等你",
-  "@dockTasksWaiting": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "dockTasksRunning": "{count} 个在跑",
-  "@dockTasksRunning": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "dockTasksFinished": "{count} 个跑完了",
-  "@dockTasksFinished": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "dockTasksUntitled": "新对话",
-  "dockTasksInterrupted": "{count} 个已中断",
-  "@dockTasksInterrupted": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "dockTasksStopped": "已中断",
-  "dockTasksCurrent": "当前",
   "tavernTitle": "酒馆",
   "tavernImport": "导入",
   "tavernEmptyTitle": "还没有角色",

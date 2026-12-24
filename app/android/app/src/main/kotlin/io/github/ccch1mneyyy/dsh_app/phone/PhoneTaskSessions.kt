@@ -654,24 +654,6 @@ class PhoneTaskSessions(
                 known.any { it.packageName == held.packageName || it.uid == held.uid }
             })) }
 
-    /**
-     * A holder with nothing running cannot keep the main screen. `settle` waits for `cleanupFailed`
-     * to clear, so one conversation whose cleanup keeps failing holds MAIN forever and every other
-     * conversation waits its 30 s and gives up ("另一个对话使用", 2026-12-13). Its own cleanup keeps
-     * retrying; only the lease is dropped so the next task can work.
-     */
-    private fun reclaimIdleMain(task: Task) {
-        val holder = synchronized(lock) { mainHolder } ?: return
-        if (holder === task || holder.resourcesReleased) return
-        if (holder.tasks.snapshot().active) return
-        val working = synchronized(lock) {
-            holder.pending > 0 || holder.running || holder.closing || holder.cancelling
-        }
-        if (working) return
-        synchronized(lock) { if (mainHolder === holder) mainHolder = null }
-        changed()
-    }
-
     private fun mandatoryBlockers(task: Task, needed: List<PhoneScreen>, known: Set<PhoneAppIdentity>, unknown: Boolean): Set<Task> =
         (listOfNotNull(mainHolder?.takeIf { PhoneScreen.MAIN in needed && it !== task }) +
             appBlockers(task, known, unknown)).toSet()
@@ -760,7 +742,6 @@ class PhoneTaskSessions(
                 return "本任务最多可保留 16 个应用身份，请结束并清理本任务后再打开其他应用。" // l10n:keep agent resource result
             val limit = backgroundCapacity()
             if (needsBackgroundSlot(task, needed) && limit == 0) return BACKGROUND_UNAVAILABLE
-            reclaimIdleMain(task)
             if (mandatoryBlockers(task, needed, known, unknown).isEmpty() &&
                 (!needsBackgroundSlot(task, needed) || heldSlotCount() < limit)) return acquire()
             // Whole request, not the first blocker: another holder can appear before wakeup.
@@ -779,7 +760,6 @@ class PhoneTaskSessions(
                     val limit = backgroundCapacity()
                     if (needsBackgroundSlot(task, needed) && limit == 0) return BACKGROUND_UNAVAILABLE
                     if (needsBackgroundSlot(task, needed) && hasParkedScreen(task)) return PARKED_MESSAGE
-                    reclaimIdleMain(task)
                     if (mandatoryBlockers(task, needed, known, unknown).isEmpty() &&
                         (!needsBackgroundSlot(task, needed) || heldSlotCount() < limit)) return acquire()
                     // Zero means unavailable for new slots, never a zero-threshold waiting cycle.

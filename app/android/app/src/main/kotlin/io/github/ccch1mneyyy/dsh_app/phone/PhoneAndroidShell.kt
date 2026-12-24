@@ -6,9 +6,7 @@ fun interface PhoneShellExecutor {
                 confirm: (String, Int) -> Decision): Map<String, Any?>
 }
 
-/** A separate grant: UI app/task waivers deliberately have no effect here, but 设置 › 手机操控 ›
- *  始终允许 (the person's own standing authorization) does — it is the same "everything is
- *  allowed" state, so shell stops asking there instead of asking on every command. */
+/** A separate grant: UI app/task waivers deliberately have no effect here. */
 object PhoneAndroidShell {
     const val MAX_COMMAND_BYTES = 2048
     const val DEFAULT_TIMEOUT_MS = 30_000L
@@ -34,26 +32,6 @@ object PhoneAndroidShell {
                 it.code == 0x061c || it.code in 0x200e..0x200f || it.code in 0x202a..0x202e || it.code in 0x2066..0x2069
         }
 
-    /**
-     * The commands that lift the lock this gate itself enforces: wake the screen, draw the keyguard
-     * away, type the unlock code on it, and press its keys. Each is a whole-command match, so
-     * nothing can ride along — `;`, a pipe, a redirection or one extra word all fail to match, and
-     * while the phone is locked there is no other screen these could reach.
-     */
-    private val WAKING = listOf(
-        Regex("""input keyevent (224|82|26|KEYCODE_WAKEUP|KEYCODE_MENU)"""),
-        Regex("""wm dismiss-keyguard"""),
-        Regex("""input swipe \d{1,5} \d{1,5} \d{1,5} \d{1,5}( \d{1,5})?"""),
-        Regex("""input tap \d{1,5} \d{1,5}"""),
-        Regex("""input text [0-9A-Za-z#*]{1,64}"""),
-    )
-
-    /** Whether [command] only wakes the screen or works the keyguard. */
-    fun wakesWhileLocked(command: String): Boolean {
-        val whole = command.trim()
-        return WAKING.any { it.matches(whole) }
-    }
-
     fun failure(code: String): Map<String, Any?> = linkedMapOf(
         "started" to false, "backend" to null, "uid" to null, "exitCode" to null,
         "stdout" to "", "stderr" to "", "timedOut" to false, "cancelled" to (code == "cancelled"),
@@ -71,26 +49,23 @@ object PhoneAndroidShell {
 
     fun run(request: Request, owner: PhoneTasks.Owner, tasks: PhoneTasks, scope: SerialWorker.Scope,
             executor: PhoneShellExecutor?, enabled: () -> Boolean, locked: () -> Boolean,
-            gate: () -> UserGate?, autoApprove: () -> Boolean, ui: PhoneUiText): Map<String, Any?> {
-        // Waking the screen is how the lock this gate enforces gets lifted; everything else still
-        // waits for the phone to be unlocked (2026-12-13).
-        val waking = wakesWhileLocked(request.command)
-        fun live() = tasks.isCurrent(owner) && !tasks.isPaused && enabled() && (waking || !locked()) &&
+            gate: () -> UserGate?, ui: PhoneUiText): Map<String, Any?> {
+        fun live() = tasks.isCurrent(owner) && !tasks.isPaused && enabled() && !locked() &&
             !Thread.currentThread().isInterrupted
         // 通道未开启 / 锁屏 / 本轮已结束 refuse this one command; they never end the turn.
         if (!enabled()) return failure("disabled")
-        if (locked() && !waking) return failure("locked")
+        if (locked()) return failure("locked")
         if (!tasks.isCurrent(owner) || tasks.isPaused || Thread.currentThread().isInterrupted) return failure("stopped")
         if (executor == null) return failure("unsupported")
         val result = executor.execute(owner.taskId, request.command, request.timeoutMs, ::live) { backend, uid ->
             val grantName = "$GRANT:$backend:$uid"
             if (!live()) Decision.STOP
             else if (!io.github.ccch1mneyyy.dsh_app.phone.shell.ShellProtocol.validUid(backend, uid)) Decision.DENY
-            else if (autoApprove() || tasks.hasGrant(null, grantName)) Decision.ALLOW_ONCE
+            else if (tasks.hasGrant(null, grantName)) Decision.ALLOW_ONCE
             else {
                 val prompt = ConfirmRequest(
                     ui.get("phone_shell_confirm",
-                        "执行 Android 系统命令（%1\$s，UID %2\$s）。这可能修改系统或应用数据：\n\n%3\$s",
+                        "执行 Android 系统命令（%1\$s，UID %2\$s）。这可能修改系统或应用数据；屏幕操作的免确认不适用：\n\n%3\$s",
                         backend, uid.toString(), request.command), // l10n:keep test default
                     appLabel = null, packageName = null, firstInApp = false, owner = owner,
                 )
